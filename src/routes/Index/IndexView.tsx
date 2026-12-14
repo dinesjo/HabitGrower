@@ -25,7 +25,7 @@ import dayjs from "dayjs";
 import { useAtom } from "jotai";
 import * as m from "motion/react-m";
 import type { FormEvent } from "react";
-import { Link, useFetcher, useLoaderData, useNavigate, useNavigation, useRevalidator } from "react-router-dom";
+import { Link, useFetcher, useLoaderData, useNavigate, useNavigation, useRevalidator, useRouteLoaderData } from "react-router-dom";
 import HabitNotificationIndicator from "../../components/HabitNotificationIndicator";
 import HabitCheckInFeedback from "../../components/HabitCheckInFeedback";
 import HabitMotionList from "../../components/HabitMotionList";
@@ -33,7 +33,8 @@ import GrowthIllustration from "../../components/GrowthIllustration";
 import LinearProgressWithLabel from "../../components/LinearProgressWithLabel";
 import { iconMap } from "../../constants/iconMap";
 import { fetchAllHabits, registerHabitsNow } from "../../services/habitsPersistance";
-import { checkedHabitIdsAtom, registrationAtom, store, userDayStartsAtAtom, userWeekStartsAtMondayAtom } from "../../store";
+import { getBackend } from "../../data/backend";
+import { checkedHabitIdsAtom, registrationAtom, store } from "../../store";
 import { FrequencyUnit } from "../../types/FrequencyUnit";
 import { Habit } from "../../types/Habit";
 import { getProgress, getProgressBuffer, showSnackBar, toFriendlyFrequency } from "../../utils/helpers";
@@ -43,6 +44,15 @@ import RegisterAction from "../../components/RegisterAction";
 import { createRegistrationBatch, projectRegistration, REGISTRATION_FETCHER_KEY, restoreRegistrationSelection } from "../../utils/habitRegistration";
 
 const listTransition = { layout: { duration: 0.24, ease: [0.22, 1, 0.36, 1] as const } };
+
+async function scheduleLoader() {
+  const backend = await getBackend();
+  const [dayStartsAt, weekStartsAtMonday] = await Promise.all([
+    backend.readPreference("dayStartsAt"),
+    backend.readPreference("weekStartsAtMonday"),
+  ]);
+  return { dayStartsAt, weekStartsAtMonday };
+}
 
 async function loader() {
   try {
@@ -76,6 +86,7 @@ async function action({ request }: { request: Request }) {
   }
 }
 
+IndexView.scheduleLoader = scheduleLoader;
 IndexView.loader = loader;
 IndexView.action = action;
 
@@ -91,8 +102,9 @@ export default function IndexView() {
   const navigation = useNavigation();
   const navigate = useNavigate();
   const [checkedHabitIds, setCheckedHabitIds] = useAtom(checkedHabitIdsAtom);
-  const [userWeekStartsAtMonday] = useAtom(userWeekStartsAtMondayAtom);
-  const [dayStartsAt] = useAtom(userDayStartsAtAtom);
+  const schedule = useRouteLoaderData<typeof scheduleLoader>("schedule")!;
+  const userWeekStartsAtMonday = schedule.weekStartsAtMonday;
+  const dayStartsAt = schedule.dayStartsAt ? dayjs(schedule.dayStartsAt) : null;
   const isBusy = saving || navigation.state === "submitting";
 
   function handleRegister(event: FormEvent<HTMLFormElement>) {
@@ -108,10 +120,21 @@ export default function IndexView() {
     registrationFetcher.submit(data, { method: "post", action: "/?index", preventScrollReset: true });
   }
 
+  // Sorting, the header and the rows share one history scan per habit per render.
+  // Key by object so a pending check-in and its pre-save snapshot stay distinct.
+  const progressByHabit = new Map<Habit, number>();
+  function progressFor(habit: Habit) {
+    const cached = progressByHabit.get(habit);
+    if (cached !== undefined) return cached;
+    const progress = getProgress(habit, false, userWeekStartsAtMonday);
+    progressByHabit.set(habit, progress);
+    return progress;
+  }
+
   function sortHabitsCB(a: Habit, b: Habit) {
     // If progress is not 100, go first
-    const progressA = getProgress(a, false, userWeekStartsAtMonday);
-    const progressB = getProgress(b, false, userWeekStartsAtMonday);
+    const progressA = progressFor(a);
+    const progressB = progressFor(b);
     if (progressA < 100 && progressB === 100) return -1;
     if (progressA === 100 && progressB < 100) return 1;
 
@@ -140,23 +163,20 @@ export default function IndexView() {
   }
 
   const sortingHabits = saving ? registration.batch.before : habits;
-  const order = new Map([...sortingHabits].sort(sortHabitsCB).map((habit, index) => [habit.id, index]));
-  const sortedHabits = [...habits].sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
+  const ordered = [...sortingHabits].sort(sortHabitsCB);
+  let sortedHabits = ordered;
+  if (saving) {
+    const order = new Map(ordered.map((habit, index) => [habit.id, index]));
+    sortedHabits = [...habits].sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
+  }
 
   let greeting = "Good ";
   if (dayjs().hour() < 10) greeting += "morning! 🌅";
   else if (dayjs().hour() < 19) greeting += "day! ☀️";
   else greeting += "evening! 🌙";
 
-  const firstCompletedHabitId = [...sortingHabits].sort(sortHabitsCB).find((habit) => {
-    const progress = getProgress(habit, false, userWeekStartsAtMonday);
-    return progress === 100;
-  })?.id;
-
-  const allHabitsCompleted = sortingHabits.every((habit) => {
-    const progress = getProgress(habit, false, userWeekStartsAtMonday);
-    return progress === 100;
-  });
+  const firstCompletedHabitId = ordered.find((habit) => progressFor(habit) === 100)?.id;
+  const allHabitsCompleted = ordered.every((habit) => progressFor(habit) === 100);
   // Selection and pending progress should not trigger list movement.
   const listLayout = JSON.stringify([sortedHabits.map((habit) => habit.id), firstCompletedHabitId, allHabitsCompleted]);
 
@@ -231,7 +251,7 @@ export default function IndexView() {
               }}
             >
               {sortedHabits.length > 0
-                ? `${sortedHabits.filter((h) => getProgress(h, false, userWeekStartsAtMonday) === 100).length} of ${sortedHabits.length} habits completed`
+                ? `${sortedHabits.filter((h) => progressFor(h) === 100).length} of ${sortedHabits.length} habits completed`
                 : "Start with one small habit."}
             </Typography>
           </Box>
@@ -276,9 +296,9 @@ export default function IndexView() {
                 const isChecked = checkedHabitIds.includes(habit.id);
                 const isPending = saving && registration.batch.habitIds.includes(habit.id);
                 const justSaved = registration?.phase === "saved" && registration.batch.habitIds.includes(habit.id);
-                const registeredProgress = getProgress(habit, false, userWeekStartsAtMonday);
+                const registeredProgress = progressFor(habit);
                 const reachedGoal = justSaved && registeredProgress === 100 && getProgress(registration.batch.before.find((item) => item.id === habit.id) || habit, false, userWeekStartsAtMonday) < 100;
-                const previewProgress = getProgress(habit, isChecked, userWeekStartsAtMonday);
+                const previewProgress = isChecked ? getProgress(habit, true, userWeekStartsAtMonday) : registeredProgress;
                 const progressBuffer = getProgressBuffer(habit, dayStartsAt, userWeekStartsAtMonday);
                 const progressColor = readableHabitColor(habit.color, theme.palette.background.paper, theme.palette.primary.main, 3);
                 const isFirstCompletedHabit = habit.id === firstCompletedHabitId;

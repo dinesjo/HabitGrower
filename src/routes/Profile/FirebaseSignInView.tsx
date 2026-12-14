@@ -4,10 +4,13 @@ import * as firebaseui from "firebaseui";
 import "firebaseui/dist/firebaseui.css";
 import { useEffect, useMemo } from "react";
 import { redirect } from "react-router-dom";
-import { getUser } from "../../firebase";
+import { app, getUser } from "../../firebase";
 import { router } from "../../main";
 import SignInLayout from "../../components/SignInLayout";
 import { showSnackBar } from "../../utils/helpers";
+
+// Only FirebaseUI needs the compatibility API. Reuse the modular app.
+firebase.initializeApp(app.options);
 
 async function loader() {
   const user = await getUser();

@@ -1,10 +1,7 @@
 // Import the functions you need from the SDKs you need
 import { initializeApp } from "firebase/app";
 import { User, getAuth, onAuthStateChanged } from "firebase/auth";
-import firebase from "firebase/compat/app";
 import { getDatabase } from "firebase/database";
-import { getMessaging } from "firebase/messaging";
-import { fetchFcmToken } from "./services/fetchFcmToken";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDMfCeJUzcBqHpfdfDbi_KQ4KIzmQuwOMs",
@@ -18,28 +15,8 @@ const firebaseConfig = {
 };
 
 // Initialize Firebase
-const app = initializeApp(firebaseConfig);
-firebase.initializeApp(firebaseConfig);
+export const app = initializeApp(firebaseConfig);
 const auth = getAuth();
-
-// Initialize messaging only if supported (not available on iOS Safari)
-let messagingInstance: ReturnType<typeof getMessaging> | null = null;
-try {
-  // Check if service workers and push notifications are supported
-  if ('serviceWorker' in navigator && 'PushManager' in window) {
-    messagingInstance = getMessaging();
-  } else {
-    console.warn('Firebase Messaging is not supported on this browser (likely iOS Safari)');
-  }
-} catch (error) {
-  console.warn('Failed to initialize Firebase Messaging:', error);
-}
-
-export const messaging = messagingInstance;
-
-if (messaging && typeof Notification !== "undefined" && Notification.permission === "granted") {
-  fetchFcmToken();
-}
 
 export const database = getDatabase(app);
 
