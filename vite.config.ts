@@ -26,6 +26,30 @@ export default defineConfig(({ command, mode }) => {
     },
     plugins: [
       react(),
+      {
+        name: "firebaseui-local-fonts",
+        enforce: "pre",
+        transform(css, id) {
+          // SignInLayout already uses our local fonts. A failed @import would
+          // otherwise reject Vite's CSS preload and prevent sign-in entirely.
+          if (id.endsWith("/firebaseui/dist/firebaseui.css")) {
+            return css.replace(/@import url\(https:\/\/fonts\.googleapis\.com\/[^)]+\);/g, "");
+          }
+        },
+      },
+      {
+        name: "preload-firebase",
+        apply: "build",
+        // Let the browser fetch Auth and Database alongside React. Keep the
+        // dynamic import so the local demo never loads or initializes Firebase.
+        transformIndexHtml(_, { bundle }) {
+          return Object.values(bundle ?? {}).flatMap((chunk) => {
+            if (chunk.type !== "chunk" || chunk.isEntry ||
+                !chunk.moduleIds.some((id) => /\/src\/(data\/firebaseBackend|firebase)\.ts$/.test(id))) return [];
+            return [{ tag: "link", attrs: { rel: "modulepreload", crossorigin: "", href: "/" + chunk.fileName } }];
+          });
+        },
+      },
       ...(localDemo ? [{
         name: "local-demo-html",
         transformIndexHtml(html: string) {

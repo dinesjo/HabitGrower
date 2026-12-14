@@ -1,7 +1,6 @@
 import { getAuth, onAuthStateChanged } from "firebase/auth";
 import { get, ref, set } from "firebase/database";
 import { database, getUser } from "../firebase";
-import { fetchFcmToken } from "./firebaseFcmToken";
 import * as habits from "./firebaseHabits";
 import type { AppBackend, Preferences } from "./types";
 
@@ -24,6 +23,9 @@ export const firebaseBackend: AppBackend = {
     if (!user) return;
     await set(ref(database, `users/${user.uid}/${key}`), value);
   },
-  fetchFcmToken,
+  fetchFcmToken() {
+    if (!("serviceWorker" in navigator && "PushManager" in window)) return;
+    void import("./firebaseFcmToken").then((module) => module.fetchFcmToken()).catch(console.error);
+  },
   async resetDemoData() { throw new Error("Demo reset is only available in local mode."); },
 };

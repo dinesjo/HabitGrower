@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { createBrowserRouter, createRoutesFromElements, redirect, Route } from "react-router-dom";
 import ErrorPage from "./components/ErrorPage";
+import { fetchFcmToken } from "./services/fetchFcmToken";
 import { signOut } from "./services/auth";
 import IndexView from "./routes/Index/IndexView";
 import SignInView from "./routes/Profile/SignInView";
@@ -34,7 +35,12 @@ export const router = createBrowserRouter(
     // The launch screen in index.html stays up until the first route renders.
     <Route element={<Root />} id="root" errorElement={<ErrorPage />} hydrateFallbackElement={<></>}>
       <Route path="/">
-        <Route index element={<IndexView />} loader={requireAuth(IndexView.loader)} action={IndexView.action} />
+        {/* Matching loaders run in parallel. Check-ins only need to refresh habits. */}
+        <Route id="schedule" loader={IndexView.scheduleLoader}
+          shouldRevalidate={({ formData, defaultShouldRevalidate }) =>
+            !formData?.has("registrationId") && defaultShouldRevalidate}>
+          <Route index element={<IndexView />} loader={requireAuth(IndexView.loader)} action={IndexView.action} />
+        </Route>
         <Route path=":id" lazy={async () => ({ Component: (await import("./routes/Index/SelectedHabit")).default })} loader={requireAuth(habitLoader)} />
         <Route
           path=":id/edit"
@@ -120,3 +126,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     <Main />
   </React.StrictMode>
 );
+
+if (!isLocalMode && typeof Notification !== "undefined" && Notification.permission === "granted") {
+  fetchFcmToken();
+}

@@ -50,7 +50,7 @@
         -webkit-user-select: none;
         user-select: none;
         -webkit-tap-highlight-color: transparent;
-        transition: opacity 380ms cubic-bezier(0.4, 0, 0.2, 1), visibility 0s linear 380ms;
+        transition: opacity 160ms cubic-bezier(0.4, 0, 0.2, 1), visibility 0s linear 160ms;
       }
       :root[data-hg-launch="light"] #hg-launch {
         --hg-l-bg: #f6faf5;
@@ -71,12 +71,12 @@
         flex-direction: column;
         align-items: center;
         margin-top: -6vh;
-        transition: transform 420ms cubic-bezier(0.4, 0, 0.2, 1);
+        transition: transform 160ms cubic-bezier(0.4, 0, 0.2, 1);
       }
       #hg-launch[data-state="leaving"] .hg-l-stage { transform: translateY(-6px) scale(1.04); }
 
       .hg-l-emblem { position: relative; width: var(--hg-l-size); height: var(--hg-l-size); }
-      .hg-l-halo { position: absolute; top: -28%; right: -28%; bottom: -28%; left: -28%; transition: transform 420ms cubic-bezier(0.4, 0, 0.2, 1); }
+      .hg-l-halo { position: absolute; top: -28%; right: -28%; bottom: -28%; left: -28%; transition: transform 160ms cubic-bezier(0.4, 0, 0.2, 1); }
       #hg-launch[data-state="leaving"] .hg-l-halo { transform: scale(1.8); }
       .hg-l-halo::before {
         content: "";
